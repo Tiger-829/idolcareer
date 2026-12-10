@@ -3,14 +3,21 @@
 <style>
 body{background:#0b1020;color:#eee;font-family:sans-serif;padding:16px;max-width:520px;margin:auto}
 table{width:100%;border-collapse:collapse;margin:8px 0}
-td{border-bottom:1px solid #334;padding:6px}
+td,th{border-bottom:1px solid #334;padding:6px}
 td:last-child{text-align:right;font-variant-numeric:tabular-nums}
 button{padding:12px 24px;margin:6px;font-size:16px;border:0;border-radius:24px;background:#e33;color:#fff;cursor:pointer}
 button:disabled{opacity:.4}
 select{font-size:16px;padding:4px;margin:4px}
 .stats-heading{display:flex;align-items:flex-end;justify-content:space-between;margin-top:12px}
-.total-score{display:flex;align-items:baseline;gap:8px;color:#fc6}
-#total{font-size:30px;line-height:1}
+.score-block{display:flex;flex-direction:column;gap:2px}
+.group-score{align-items:flex-start;color:#9cf}
+.total-score{align-items:flex-end;color:#fc6}
+#gpop,#total{font-size:30px;line-height:1}
+#gdev{font-size:12px;color:#aaa}
+.table-scroll{overflow-x:auto}
+.history-table{min-width:760px}
+.career-log-entry{background:#151d38;border:1px solid #334;border-radius:8px;padding:8px;margin:8px 0}
+.career-log-entry summary{cursor:pointer}
 .slot-number{display:inline-block;min-width:2ch;text-align:right;font-variant-numeric:tabular-nums}
 .slot-rolling{color:#fc6;text-shadow:0 0 8px #fc6;animation:slotRoll .12s infinite alternate}
 @keyframes slotRoll{from{transform:translateY(-2px);opacity:.65}to{transform:translateY(2px);opacity:1}}
@@ -30,11 +37,28 @@ select{font-size:16px;padding:4px;margin:4px}
 <div id="game" style="display:none">
   <p id="status"></p>
   <div class="stats-heading">
-    <span>能力</span>
-    <div class="total-score">総合偏差値 <b id="total"></b></div>
+    <div class="score-block group-score">
+      <span>グループ人気</span>
+      <div><b id="gpop" class="slot-number"></b> <span id="gpopDelta" class="slot-number"></span></div>
+      <span id="gdev"></span>
+    </div>
+    <div class="score-block total-score"><span>総合偏差値</span><b id="total"></b></div>
   </div>
   <table><tbody id="stats"></tbody></table>
-  <p>グループ人気：<b id="gpop" class="slot-number"></b> <span id="gpopDelta" class="slot-number"></span> <span id="gdev"></span></p>
+  <section>
+    <h3>年ごとの能力推移</h3>
+    <div class="table-scroll">
+      <table class="history-table">
+        <thead><tr><th>年齢</th><th>身長</th><th>人気</th><th>ダンス</th><th>歌唱</th><th>メンタル</th><th>体力</th><th>危機管理</th><th>グループ人気</th><th>総合偏差値</th></tr></thead>
+        <tbody id="annualHistory"></tbody>
+      </table>
+    </div>
+  </section>
+  <section>
+    <h3>完了キャリアログ</h3>
+    <p id="careerLogStatus"></p>
+    <div id="careerLogList"></div>
+  </section>
   <div id="result" style="display:none">
     <div id="resultBody"></div>
     <button id="share">Xで共有</button>
@@ -56,7 +80,8 @@ select{font-size:16px;padding:4px;margin:4px}
 const MEAN={popularity:50,dance:45,vocal:45,mental:50,stamina:60,crisis:30}; // mentalは仮
 // 標準偏差：最大到達偏差値85→100になるよう 15 × 0.7 = 10.5 に調整
 const SD=10.5;
-const LABEL={style:"スタイル",popularity:"人気",dance:"ダンス",vocal:"歌唱",
+const CAREER_LOG_KEY="idolcareer.completedCareers";
+const LABEL={height:"身長",popularity:"人気",dance:"ダンス",vocal:"歌唱",
              mental:"メンタル",stamina:"体力",crisis:"危機管理"};
 const VARS=["popularity","dance","vocal","mental","stamina","crisis"];
 const INIT={popularity:[0,10],dance:[5,15],vocal:[5,15],mental:[0,10],stamina:[0,15],crisis:[0,15]};
@@ -169,6 +194,109 @@ function totalDev(){
 
 let S;
 const $=id=>document.getElementById(id);
+const HISTORY_HEADERS=["年齢","身長","人気","ダンス","歌唱","メンタル","体力","危機管理","グループ人気","総合偏差値"];
+
+function snapshotCells(snapshot){
+  return [
+    `${snapshot.age}歳`,`${snapshot.height.toFixed(1)}cm`,
+    snapshot.popularity,snapshot.dance,snapshot.vocal,snapshot.mental,
+    snapshot.stamina,snapshot.crisis,snapshot.groupPop,snapshot.total.toFixed(1)
+  ];
+}
+
+function appendSnapshotRow(tbody,snapshot){
+  const row=document.createElement("tr");
+  snapshotCells(snapshot).forEach(value=>{
+    const cell=document.createElement("td");
+    cell.textContent=value;
+    row.appendChild(cell);
+  });
+  tbody.appendChild(row);
+}
+
+function makeHistoryTable(snapshots){
+  const wrapper=document.createElement("div");
+  wrapper.className="table-scroll";
+  const table=document.createElement("table");
+  table.className="history-table";
+  const head=document.createElement("thead");
+  const headerRow=document.createElement("tr");
+  HISTORY_HEADERS.forEach(label=>{
+    const cell=document.createElement("th");
+    cell.textContent=label;
+    headerRow.appendChild(cell);
+  });
+  head.appendChild(headerRow);
+  table.appendChild(head);
+  const body=document.createElement("tbody");
+  snapshots.forEach(snapshot=>appendSnapshotRow(body,snapshot));
+  table.appendChild(body);
+  wrapper.appendChild(table);
+  return wrapper;
+}
+
+function isSnapshot(value){
+  return value!==null && typeof value==="object" &&
+    ["age","height","popularity","dance","vocal","mental","stamina","crisis","groupPop","total"]
+      .every(key=>Number.isFinite(value[key]));
+}
+
+function readCareerLogs(){
+  const raw=localStorage.getItem(CAREER_LOG_KEY);
+  if(raw===null) return [];
+  const logs=JSON.parse(raw);
+  if(!Array.isArray(logs) || logs.some(log=>
+    !log || typeof log!=="object" || typeof log.completedAt!=="string" ||
+    !Number.isInteger(log.startAge) || !Number.isInteger(log.years) ||
+    typeof log.result!=="string" || !Array.isArray(log.annualHistory) ||
+    log.annualHistory.some(snapshot=>!isSnapshot(snapshot))
+  )){
+    throw new Error("保存済みキャリアログの形式が不正です");
+  }
+  return logs;
+}
+
+function renderCareerLogs(){
+  const list=$("careerLogList");
+  list.replaceChildren();
+  let logs;
+  try{
+    logs=readCareerLogs();
+  }catch(error){
+    console.error("キャリアログを読み込めませんでした",error);
+    $("careerLogStatus").textContent="キャリアログを読み込めませんでした。ブラウザーの保存領域を確認してください。";
+    return;
+  }
+  $("careerLogStatus").textContent=logs.length?`保存済み：${logs.length}件`:"完了したキャリアはありません";
+  logs.forEach(log=>{
+    const details=document.createElement("details");
+    details.className="career-log-entry";
+    const summary=document.createElement("summary");
+    summary.textContent=`${log.completedAt} ／ ${log.startAge}歳開始・${log.years}年在籍 ／ ${log.result}`;
+    details.appendChild(summary);
+    details.appendChild(makeHistoryTable(log.annualHistory));
+    list.appendChild(details);
+  });
+}
+
+function saveCareerLog(){
+  try{
+    const logs=readCareerLogs();
+    logs.unshift({
+      completedAt:new Date().toISOString(),
+      startAge:S.startAge,
+      years:S.years,
+      result:S.endMsg,
+      annualHistory:S.annualHistory,
+    });
+    localStorage.setItem(CAREER_LOG_KEY,JSON.stringify(logs));
+    return true;
+  }catch(error){
+    console.error("キャリアログを保存できませんでした",error);
+    $("careerLogStatus").textContent="キャリアログを保存できませんでした。ブラウザーの保存領域を確認してください。";
+    return false;
+  }
+}
 
 for(let a=13;a<=21;a++) $("age").insertAdjacentHTML("beforeend",`<option value="${a}">${a}歳</option>`);
 Object.entries(DIFF).forEach(([k,d])=>$("diff").insertAdjacentHTML("beforeend",`<option value="${k}">${d.label}（グループ人気${d.pop}）</option>`));
@@ -179,7 +307,7 @@ $("start").onclick=()=>{
   const g=GROUPS.find(g=>age>=g.from&&age<=g.to);
   const diff=DIFF[$("diff").value];
   S={
-    age, group:g, month:0,
+    age, startAge:age, height:randInt(1480,1720)/10, group:g, month:0,
     years:1,
     yf:{scandal:false,consult:false},
     gradAge:null,
@@ -190,6 +318,7 @@ $("start").onclick=()=>{
     venue:null,          // 直近の年間会場
     diff:diff.label,
     choiceCb:null,
+    annualHistory:[], careerLogged:false,
     ended:false, endMsg:"", msg:"",
     indiv:Object.fromEntries(VARS.map(k=>[k,randInt(...INIT[k])])),
     groupPop:diff.pop
@@ -198,6 +327,7 @@ $("start").onclick=()=>{
   updateCenter(false);
   $("setup").style.display="none";
   $("game").style.display="block";
+  renderCareerLogs();
   render();
 };
 
@@ -346,6 +476,21 @@ function yearLive(){
   return `${S.age}歳の年間会場：${name}（会場値${value}／最終評価 ${row.grade}）`;
 }
 
+function recordYear(){
+  S.annualHistory.push({
+    age:S.age,
+    height:S.height,
+    popularity:Math.round(S.indiv.popularity),
+    dance:Math.round(S.indiv.dance),
+    vocal:Math.round(S.indiv.vocal),
+    mental:Math.round(S.indiv.mental),
+    stamina:Math.round(S.indiv.stamina),
+    crisis:Math.round(S.indiv.crisis),
+    groupPop:Math.round(S.groupPop),
+    total:Number(totalDev().toFixed(1)),
+  });
+}
+
 // センター判定：人気・ダンス・歌唱の平均がグループ人気より高い
 function updateCenter(announce=true){
   const avg=(S.indiv.popularity+S.indiv.dance+S.indiv.vocal)/3;
@@ -366,6 +511,7 @@ function advance(){
   if(S.center) S.centerSingles++;   // CD発売時にセンターなら加算
   if(S.month===12){
     S.msg=[S.msg,yearLive()].filter(Boolean).join(" / ");
+    recordYear();
     S.month=0;
     S.age++;
     S.years++;
@@ -377,6 +523,10 @@ function advance(){
 }
 
 function render(gains=null,single=null){
+  if(S.ended && !S.careerLogged && saveCareerLog()){
+    S.careerLogged=true;
+    renderCareerLogs();
+  }
   const nextRelease=S.releases.find(month=>month>S.month);
   const monthsToRelease=nextRelease-S.month;
   const relTxt=`今年のCD発売${S.releases.length}回`;
@@ -385,7 +535,7 @@ function render(gains=null,single=null){
     `${S.age}歳 ／ ${S.month}ヶ月目 ／ 難易度：${S.diff} ／ 卒業：${S.gradAge!==null?S.gradAge+"歳で決定":"未定"}`+
     ` ／ ${relTxt}${venueTxt?" ／ "+venueTxt:""}${S.captain?" ／ キャプテン":""}${S.center?" ／ センター":""}`;
   $("stats").innerHTML=
-    `<tr><td>${LABEL.style}</td><td>固定</td></tr>`+
+    `<tr><td>${LABEL.height}</td><td>${S.height.toFixed(1)}cm</td></tr>`+
     VARS.map(k=>{
       const v=S.indiv[k];
       const value=Math.round(v);
@@ -393,6 +543,9 @@ function render(gains=null,single=null){
       const change=gains?` <span class="slot-number" data-slot-type="gain" data-slot-final="(${gains[k]>=0?"+":""}${gains[k]})">(${gains[k]>=0?"+":""}${gains[k]})</span>`:"";
       return `<tr><td>${LABEL[k]}</td><td>${valueSlot}${change}</td></tr>`;
     }).join("");
+  const history=$("annualHistory");
+  history.replaceChildren();
+  S.annualHistory.forEach(snapshot=>appendSnapshotRow(history,snapshot));
   const groupPop=Math.round(S.groupPop);
   $("gpop").textContent=groupPop;
   $("gpop").dataset.slotType="value";
