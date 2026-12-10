@@ -70,12 +70,6 @@ select{font-size:16px;padding:4px;margin:4px}
     <p id="careerLogStatus"></p>
     <div id="careerLogList"></div>
   </section>
-  <div id="result" style="display:none">
-    <div id="resultBody"></div>
-    <button id="share">Xで共有</button>
-    <button id="again">もう一度遊ぶ</button>
-  </div>
-
   <div id="consult" style="display:none">
     <p id="consultMsg"></p>
     <button id="yes"></button>
@@ -311,23 +305,49 @@ function renderCareerLogs(){
   });
 }
 
-function saveCareerLog(){
+function saveCareerLog(record){
   try{
     const logs=readCareerLogs();
-    logs.unshift({
-      completedAt:new Date().toISOString(),
-      startAge:S.startAge,
-      years:S.years,
-      result:S.endMsg,
-      annualHistory:S.annualHistory,
-    });
+    logs.unshift(record);
     localStorage.setItem(CAREER_LOG_KEY,JSON.stringify(logs));
     return true;
   }catch(error){
     console.error("キャリアログを保存できませんでした",error);
-    $("careerLogStatus").textContent="キャリアログを保存できませんでした。ブラウザーの保存領域を確認してください。";
     return false;
   }
+}
+
+function finishCareer(){
+  if(S.resultNavigated) return;
+  S.resultNavigated=true;
+  const graduated=S.gradAge!==null && S.age>=S.gradAge;
+  const record={
+    completedAt:new Date().toISOString(),
+    startAge:S.startAge,
+    endAge:S.age,
+    height:S.height,
+    diff:S.diff,
+    years:S.years,
+    result:S.endMsg,
+    graduated,
+    gradAge:S.gradAge,
+    venue:graduated && S.venue
+      ? S.venue.name==="セレモニー" ? "セレモニー" : `コンサート（${S.venue.name}）`
+      : "なし",
+    rank:graduated && S.venue?S.venue.grade:"なし",
+    centerSingles:S.centerSingles,
+    annualHistory:S.annualHistory,
+  };
+  record.logSaved=saveCareerLog(record);
+  const resultData=JSON.stringify(record);
+  let destination="result.html";
+  try{
+    sessionStorage.setItem("idolcareer.currentResult",resultData);
+  }catch(error){
+    console.error("結果を一時保存できませんでした",error);
+    destination+=`?data=${encodeURIComponent(resultData)}`;
+  }
+  location.href=destination;
 }
 
 for(let a=13;a<=21;a++) $("age").insertAdjacentHTML("beforeend",`<option value="${a}">${a}歳</option>`);
@@ -350,7 +370,7 @@ $("start").onclick=()=>{
     venue:null,          // 直近の年間会場
     diff:diff.label,
     choiceCb:null,
-    annualHistory:[], careerLogged:false,
+    annualHistory:[], resultNavigated:false,
     ended:false, endMsg:"", msg:"",
     indiv:Object.fromEntries(VARS.map(k=>[k,randInt(...INIT[k])])),
     groupPop:diff.pop
@@ -555,9 +575,9 @@ function advance(){
 }
 
 function render(gains=null,single=null){
-  if(S.ended && !S.careerLogged && saveCareerLog()){
-    S.careerLogged=true;
-    renderCareerLogs();
+  if(S.ended){
+    finishCareer();
+    return;
   }
   const nextRelease=S.releases.find(month=>month>S.month);
   const monthsToRelease=nextRelease-S.month;
@@ -602,18 +622,6 @@ function render(gains=null,single=null){
   if(single) parts.push(`CD${S.singleDone}回目：${single.name}（人気${single.pop>=0?"+":""}${single.pop}）`);
   $("log").textContent=parts.filter(Boolean).join(" / ");
 
-  if(S.ended){
-    const isGrad=S.gradAge!==null && S.age>=S.gradAge;
-    let venueTxt="なし";
-    if(isGrad && S.venue){
-      venueTxt=S.venue.name==="セレモニー" ? "セレモニー" : `コンサート（${S.venue.name}）`;
-    }
-    $("resultBody").innerHTML=
-      `<p>卒業催事の会場：<b>${venueTxt}</b></p>`+
-      `<p>${S.years}年在籍・シングルセンターを${S.centerSingles}回務めた</p>`;
-    $("result").style.display="block";
-  }
-
   $("spin").textContent=`次のシングル発売へ（${monthsToRelease}ヶ月進む）`;
   $("spin").disabled=S.ended||!!S.choiceCb;
 }
@@ -645,17 +653,4 @@ function animateSlots(){
   requestAnimationFrame(tick);
 }
 
-// 共有文：ランク（卒業直前の年間会場の最終評価）と結果の文章
-function shareText(){
-  const isGrad=S.gradAge!==null && S.age>=S.gradAge;
-  const rank=(isGrad && S.venue)?S.venue.grade:"なし";
-  const head=isGrad?`${S.gradAge}歳で卒業`:"途中終了";
-  return `【アイドルキャリア】ランク：${rank}\n${head}／${S.years}年在籍・シングルセンターを${S.centerSingles}回務めた`;
-}
-$("share").onclick=()=>{
-  const url="https://twitter.com/intent/tweet?text="+encodeURIComponent(shareText());
-  window.open(url,"_blank","noopener");
-};
-// 最初からやり直す（状態を初期化するためページを再読み込み）
-$("again").onclick=()=>location.reload();
 </script></body></html>
