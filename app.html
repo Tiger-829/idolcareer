@@ -304,6 +304,7 @@ function finishCareer(){
   if(S.resultNavigated) return;
   S.resultNavigated=true;
   const graduated=S.gradAge!==null && S.age>=S.gradAge;
+  const graduationVenue=graduated?graduationShowVenue():null;
   const record={
     completedAt:new Date().toISOString(),
     startAge:S.startAge,
@@ -314,10 +315,10 @@ function finishCareer(){
     result:S.endMsg,
     graduated,
     gradAge:S.gradAge,
-    venue:graduated && S.venue
-      ? S.venue.name==="セレモニー" ? "セレモニー" : `コンサート（${S.venue.name}）`
+    venue:graduationVenue
+      ? graduationVenue.name==="セレモニー" ? "セレモニー" : `コンサート（${graduationVenue.name}）`
       : "なし",
-    rank:graduated && S.venue?S.venue.grade:"なし",
+    rank:graduationVenue?graduationVenue.grade:"なし",
     centerSingles:S.centerSingles,
     annualHistory:S.annualHistory,
   };
@@ -524,6 +525,17 @@ function yearLive(){
   const name=pickVenue(row.names);   // 距離の重みで選択
   S.venue={age:S.age,value,name,grade:row.grade};
   return `${S.age}歳の最大の会場：${name}`;
+}
+
+function graduationShowVenue(){
+  const gp=Math.round(clamp(S.groupPop));
+  const dev=Math.min(100,Math.max(1,Math.round(totalDev())));
+  const groupScore=gp*rateOf(gp);
+  const individualScore=dev*rateOf(dev);
+  const value=(groupScore+3*individualScore)/2;
+  const row=findVenue(value);
+  const name=pickVenue(row.names);
+  return {age:S.age,value,name,grade:row.grade};
 }
 
 function recordYear(){
