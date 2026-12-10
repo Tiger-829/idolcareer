@@ -4,12 +4,20 @@
 body{background:#0b1020;color:#eee;font-family:sans-serif;padding:16px;max-width:520px;margin:auto}
 table{width:100%;border-collapse:collapse;margin:8px 0}
 td{border-bottom:1px solid #334;padding:6px}
+td:last-child{text-align:right;font-variant-numeric:tabular-nums}
 button{padding:12px 24px;margin:6px;font-size:16px;border:0;border-radius:24px;background:#e33;color:#fff;cursor:pointer}
 button:disabled{opacity:.4}
 select{font-size:16px;padding:4px;margin:4px}
+.stats-heading{display:flex;align-items:flex-end;justify-content:space-between;margin-top:12px}
+.total-score{display:flex;align-items:baseline;gap:8px;color:#fc6}
+#total{font-size:30px;line-height:1}
+.slot-number{display:inline-block;min-width:2ch;text-align:right;font-variant-numeric:tabular-nums}
+.slot-rolling{color:#fc6;text-shadow:0 0 8px #fc6;animation:slotRoll .12s infinite alternate}
+@keyframes slotRoll{from{transform:translateY(-2px);opacity:.65}to{transform:translateY(2px);opacity:1}}
 #consult{background:#151d38;border:1px solid #556;border-radius:10px;padding:12px;margin-top:10px}
 #result{background:#151d38;border:1px solid #556;border-radius:10px;padding:12px;margin-top:10px}
 #log{min-height:3em;color:#fc6}
+@media(prefers-reduced-motion:reduce){.slot-rolling{animation:none}}
 </style></head><body>
 <h2>アイドルキャリア</h2>
 
@@ -21,9 +29,12 @@ select{font-size:16px;padding:4px;margin:4px}
 
 <div id="game" style="display:none">
   <p id="status"></p>
+  <div class="stats-heading">
+    <span>能力</span>
+    <div class="total-score">総合偏差値 <b id="total"></b></div>
+  </div>
   <table><tbody id="stats"></tbody></table>
-  <p>グループ人気：<b id="gpop"></b> <span id="gdev"></span></p>
-  <p>総合偏差値：<b id="total"></b></p>
+  <p>グループ人気：<b id="gpop" class="slot-number"></b> <span id="gpopDelta" class="slot-number"></span> <span id="gdev"></span></p>
   <div id="result" style="display:none">
     <div id="resultBody"></div>
     <button id="share">Xで共有</button>
@@ -362,6 +373,7 @@ function advance(){
     planYear();
   }
   render(gains,single);
+  animateSlots();
 }
 
 function render(gains=null,single=null){
@@ -373,13 +385,26 @@ function render(gains=null,single=null){
     `${S.age}歳 ／ ${S.month}ヶ月目 ／ 難易度：${S.diff} ／ 卒業：${S.gradAge!==null?S.gradAge+"歳で決定":"未定"}`+
     ` ／ ${relTxt}${venueTxt?" ／ "+venueTxt:""}${S.captain?" ／ キャプテン":""}${S.center?" ／ センター":""}`;
   $("stats").innerHTML=
-    `<tr><td>${LABEL.style}</td><td>固定</td><td>—</td></tr>`+
+    `<tr><td>${LABEL.style}</td><td>固定</td></tr>`+
     VARS.map(k=>{
       const v=S.indiv[k];
-      const g=gains&&gains[k]!==undefined?` (${gains[k]>=0?"+":""}${gains[k]})`:"";
-      return `<tr><td>${LABEL[k]}</td><td>${Math.round(v)}</td><td>偏差値 ${deviation(k,v).toFixed(1)}${g}</td></tr>`;
+      const value=Math.round(v);
+      const valueSlot=`<span class="slot-number" data-slot-type="value" data-slot-final="${value}">${value}</span>`;
+      const change=gains?` <span class="slot-number" data-slot-type="gain" data-slot-final="(${gains[k]>=0?"+":""}${gains[k]})">(${gains[k]>=0?"+":""}${gains[k]})</span>`:"";
+      return `<tr><td>${LABEL[k]}</td><td>${valueSlot}${change}</td></tr>`;
     }).join("");
-  $("gpop").textContent=Math.round(S.groupPop);
+  const groupPop=Math.round(S.groupPop);
+  $("gpop").textContent=groupPop;
+  $("gpop").dataset.slotType="value";
+  $("gpop").dataset.slotFinal=groupPop;
+  $("gpopDelta").textContent=gains?`(${gains.group>=0?"+":""}${gains.group})`:"";
+  if(gains){
+    $("gpopDelta").dataset.slotType="gain";
+    $("gpopDelta").dataset.slotFinal=`(${gains.group>=0?"+":""}${gains.group})`;
+  }else{
+    delete $("gpopDelta").dataset.slotType;
+    delete $("gpopDelta").dataset.slotFinal;
+  }
   $("gdev").textContent=`(偏差値 ${deviation("popularity",S.groupPop).toFixed(1)})`;
   $("total").textContent=totalDev().toFixed(1);
 
@@ -402,6 +427,33 @@ function render(gains=null,single=null){
 
   $("spin").textContent=`次のシングル発売へ（${monthsToRelease}ヶ月進む）`;
   $("spin").disabled=S.ended||!!S.choiceCb;
+}
+
+function animateSlots(){
+  if(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  const slots=[...document.querySelectorAll("[data-slot-final]")];
+  if(!slots.length) return;
+  const button=$("spin");
+  const started=performance.now();
+  button.disabled=true;
+
+  function tick(now){
+    const done=now-started>=900;
+    slots.forEach(slot=>{
+      if(done){
+        slot.textContent=slot.dataset.slotFinal;
+        slot.classList.remove("slot-rolling");
+      }else{
+        const value=randInt(slot.dataset.slotType==="gain"?-9:0,slot.dataset.slotType==="gain"?10:100);
+        slot.textContent=slot.dataset.slotType==="gain"?`(${value>=0?"+":""}${value})`:value;
+        slot.classList.add("slot-rolling");
+      }
+    });
+    if(done) button.disabled=S.ended||!!S.choiceCb;
+    else requestAnimationFrame(tick);
+  }
+
+  requestAnimationFrame(tick);
 }
 
 // 共有文：ランク（卒業直前の年間会場の最終評価）と結果の文章
