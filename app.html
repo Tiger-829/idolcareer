@@ -94,7 +94,9 @@ const CAREER_LOG_KEY="idolcareer.completedCareers";
 const LABEL={height:"身長",popularity:"人気",dance:"ダンス",vocal:"歌唱",
              mental:"メンタル",stamina:"体力",crisis:"危機管理"};
 const VARS=["popularity","dance","vocal","mental","stamina","crisis"];
-const INIT={popularity:[0,10],dance:[5,15],vocal:[5,15],mental:[0,10],stamina:[0,15],crisis:[0,15]};
+const GROWABLE_VARS=VARS.filter(k=>k!=="popularity");
+const POPULARITY_INPUTS=["dance","vocal","mental","stamina","crisis"];
+const INIT={dance:[5,15],vocal:[5,15],mental:[0,10],stamina:[0,15],crisis:[0,15]};
 const GROUPS=[
   {from:13,to:15,consult:[21,23]},
   {from:16,to:18,consult:[23,26]},
@@ -108,15 +110,24 @@ const DIFF={easy:{label:"easy",pop:30},normal:{label:"normal",pop:50},hard:{labe
 const RELEASE_3=[4,8,12];
 const RELEASE_4=[3,6,9,12];
 const SINGLE_4_RATE=0.1;
-// シングル発売ルーレット（仮）。グループ人気には影響しない
+// シングル発売ルーレット。グループ人気には影響しない
 const SINGLE_TABLE=[
-  {name:"大ヒット",weight:10,pop:6,dance:2,vocal:2},
-  {name:"ヒット",  weight:30,pop:3,dance:1,vocal:1},
-  {name:"普通",    weight:40,pop:1,dance:0,vocal:0},
-  {name:"不発",    weight:20,pop:-2,dance:0,vocal:0},
+  {name:"大ヒット",weight:10,dance:2,vocal:2},
+  {name:"ヒット",  weight:30,dance:1,vocal:1},
+  {name:"普通",    weight:40,dance:0,vocal:0},
+  {name:"不発",    weight:20,dance:0,vocal:0},
 ];
-// スロットの増減幅：-5〜10、期待値約3の正規分布
+// スロットの基本増減幅：-5〜10、平均3・標準偏差3.5
 const GAIN_MIN=-5, GAIN_MAX=10, GAIN_MEAN=3, GAIN_SD=3.5;
+const GAIN_PROFILES=[
+  {from:13,to:16,mean:2,sd:2.5},
+  {from:17,to:20,mean:4,sd:3.5},
+  {from:21,to:24,mean:3,sd:3.5,min:-2},
+  {from:25,to:27,mean:2,sd:2.5},
+  {from:28,to:30,mean:1,sd:4},
+];
+// +5以上の増加は17〜20歳以外では5%の確率で採用
+const LARGE_GAIN_MIN=5, LARGE_GAIN_CHANCE=0.05;
 
 // 掛け率（表の「掛け率」）。上限の値: 〜20→5, 〜40→8, 〜50→10, 〜60→12, 〜70→15, 〜80→20, 〜90→25, 〜95→32, 〜99→35, 100→40
 const RATE_BANDS=[[20,5],[40,8],[50,10],[60,12],[70,15],[80,20],[90,25],[95,32],[99,35],[100,40]];
@@ -172,6 +183,10 @@ function pickVenue(names){
 const deviation=(k,v)=>50+10*(v-MEAN[k])/SD;
 const randInt=(lo,hi)=>lo+Math.floor(Math.random()*(hi-lo+1));
 const clamp=v=>Math.max(0,Math.min(100,v));
+function popularityFrom(indiv){
+  const avg=POPULARITY_INPUTS.reduce((sum,k)=>sum+indiv[k],0)/POPULARITY_INPUTS.length;
+  return clamp(50+10*(avg-50)/SD);
+}
 
 // 正規分布（Box-Muller法）
 function normalRandom(){
@@ -182,9 +197,16 @@ function normalRandom(){
 }
 // 整数の増減幅を抽選（範囲外は引き直し）
 function drawGain(){
+  const profile=GAIN_PROFILES.find(({from,to})=>S.age>=from&&S.age<=to);
+  const mean=profile?profile.mean:GAIN_MEAN;
+  const sd=profile?profile.sd:GAIN_SD;
+  const min=profile&&profile.min!==undefined?profile.min:GAIN_MIN;
+  const rareLargeGain=S.age>=13&&S.age<=30&&!(S.age>=17&&S.age<=20);
   while(true){
-    const r=Math.round(GAIN_MEAN+GAIN_SD*normalRandom());
-    if(r>=GAIN_MIN && r<=GAIN_MAX) return r;
+    const r=Math.round(mean+sd*normalRandom());
+    if(r<min || r>GAIN_MAX) continue;
+    if(rareLargeGain && r>=LARGE_GAIN_MIN && Math.random()>=LARGE_GAIN_CHANCE) continue;
+    return r;
   }
 }
 
@@ -362,6 +384,8 @@ $("diff").value="normal";
 function initializeGame(age,diffKey){
   const g=GROUPS.find(g=>age>=g.from&&age<=g.to);
   const diff=DIFF[diffKey];
+  const indiv=Object.fromEntries(GROWABLE_VARS.map(k=>[k,randInt(...INIT[k])]));
+  indiv.popularity=popularityFrom(indiv);
   S={
     age, startAge:age, height:randInt(1480,1720)/10, group:g, month:0,
     years:1,
@@ -376,7 +400,7 @@ function initializeGame(age,diffKey){
     choiceCb:null,
     annualHistory:[], resultNavigated:false,
     ended:false, endMsg:"", msg:"",
-    indiv:Object.fromEntries(VARS.map(k=>[k,randInt(...INIT[k])])),
+    indiv,
     groupPop:diff.pop
   };
   planYear();
@@ -419,8 +443,7 @@ function scandal(){
     S.endMsg=`スキャンダル発生（人気${pop.toFixed(1)}）→解雇。ゲームオーバー`;
     return S.endMsg;
   }
-  S.indiv.popularity=0.9*pop;
-  return `スキャンダル発生（人気${pop.toFixed(1)}→${S.indiv.popularity.toFixed(1)}）`;
+  return `スキャンダル発生（人気${pop.toFixed(1)}）`;
 }
 
 // 選択を求める。noLabel が null のときは「いいえ」を出さない。回答後に cb(yes) を実行
@@ -508,28 +531,36 @@ function singleRoulette(){
   const total=SINGLE_TABLE.reduce((s,r)=>s+r.weight,0);
   let x=Math.random()*total;
   const r=SINGLE_TABLE.find(r=>(x-=r.weight)<0)||SINGLE_TABLE[SINGLE_TABLE.length-1];
-  S.indiv.popularity=clamp(S.indiv.popularity+r.pop);
+  const previousPopularity=Math.round(S.indiv.popularity);
   S.indiv.dance=clamp(S.indiv.dance+r.dance);
   S.indiv.vocal=clamp(S.indiv.vocal+r.vocal);
+  S.indiv.popularity=popularityFrom(S.indiv);
   S.singleDone++;
-  return {name:r.name,pop:r.pop};
+  return {
+    name:r.name,
+    pop:Math.round(S.indiv.popularity)-previousPopularity,
+    count:S.singleDone,
+  };
 }
 
 // スロット増減（個人能力・グループ人気）。CD発売月のみ呼ぶ
 function roll(){
   const gains={};
-  VARS.forEach(k=>{
+  const previousPopularity=Math.round(S.indiv.popularity);
+  GROWABLE_VARS.forEach(k=>{
     const g=drawGain();
     S.indiv[k]=clamp(S.indiv[k]+g);
     gains[k]=g;
   });
+  S.indiv.popularity=popularityFrom(S.indiv);
+  gains.popularity=Math.round(S.indiv.popularity)-previousPopularity;
   const gg=drawGain();
   S.groupPop=clamp(S.groupPop+gg);
   gains.group=gg;
   return gains;
 }
 
-// 年間会場：会場値 = グループ人気×掛け率 + 総合偏差値×掛け率
+// 最大の会場：会場値 = グループ人気×掛け率 + 総合偏差値×掛け率
 function yearLive(){
   const gp=Math.round(clamp(S.groupPop));
   const dev=Math.min(100,Math.max(1,Math.round(totalDev())));
@@ -537,7 +568,7 @@ function yearLive(){
   const row=findVenue(value);
   const name=pickVenue(row.names);   // 距離の重みで選択
   S.venue={age:S.age,value,name,grade:row.grade};
-  return `${S.age}歳の年間会場：${name}（会場値${value}／最終評価 ${row.grade}）`;
+  return `${S.age}歳の最大の会場：${name}`;
 }
 
 function recordYear(){
@@ -593,7 +624,7 @@ function render(gains=null,single=null){
   }
   const nextRelease=S.releases.find(month=>month>S.month);
   const monthsToRelease=nextRelease-S.month;
-  const relTxt=`今年のCD発売${S.releases.length}回`;
+  const relTxt=`今年のCD発売${S.releases.length}枚`;
   const venueTxt=S.venue?`前年会場：${S.venue.name}（${S.venue.grade}）`:"";
   $("status").textContent=
     `${S.age}歳 ／ ${S.month}ヶ月目 ／ 難易度：${S.diff} ／ 卒業：${S.gradAge!==null?S.gradAge+"歳で決定":"未定"}`+
@@ -631,7 +662,7 @@ function render(gains=null,single=null){
 
   const parts=[S.endMsg||S.msg];
   if(gains) parts.push(`スロット結果：グループ人気 ${gains.group>=0?"+":""}${gains.group}`);
-  if(single) parts.push(`CD${S.singleDone}回目：${single.name}（人気${single.pop>=0?"+":""}${single.pop}）`);
+  if(single) parts.push(`CD${single.count}枚目：${single.name}${single.pop?`（人気${single.pop>=0?"+":""}${single.pop}）`:""}`);
   $("log").textContent=parts.filter(Boolean).join(" / ");
 
   $("spin").textContent=`次のシングル発売へ（${monthsToRelease}ヶ月進む）`;
