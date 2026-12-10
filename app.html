@@ -2,6 +2,8 @@
 <html lang="ja"><head><meta charset="UTF-8"><meta property="og:type" content="website"><meta property="og:title" content="アイドルキャリア"><meta property="og:image" content="https://tiger-829.github.io/idolcareer/image.png"><meta property="og:image:alt" content="アイドル人生を歩もう"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://tiger-829.github.io/idolcareer/image.png"><title>アイドルキャリア</title>
 <style>
 body{background:#0b1020;color:#eee;font-family:sans-serif;padding:16px;max-width:520px;margin:auto}
+#setup{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(4,8,18,.78);backdrop-filter:blur(5px)}
+.setup-panel{width:min(100%,420px);box-sizing:border-box;background:#151d38;border:1px solid #667;border-radius:12px;padding:20px;box-shadow:0 16px 48px #000b}
 table{width:100%;border-collapse:collapse;margin:8px 0}
 td,th{border-bottom:1px solid #334;padding:6px}
 td:last-child{text-align:right;font-variant-numeric:tabular-nums}
@@ -39,13 +41,16 @@ select{font-size:16px;padding:4px;margin:4px}
 </style></head><body>
 <h2>アイドルキャリア</h2>
 
-<div id="setup">
-  <div>オーディション合格時の年齢：<select id="age"></select></div>
-  <div>難易度：<select id="diff"></select></div>
-  <button id="start">デビュー</button>
+<div id="setup" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
+  <div class="setup-panel">
+    <h2 id="setupTitle">ゲーム設定</h2>
+    <div>オーディション合格時の年齢：<select id="age"></select></div>
+    <div>難易度：<select id="diff"></select></div>
+    <button id="start">デビュー</button>
+  </div>
 </div>
 
-<div id="game" style="display:none">
+<div id="game" inert>
   <p id="status"></p>
   <div class="stats-heading">
     <div class="score-block group-score">
@@ -354,10 +359,9 @@ for(let a=13;a<=21;a++) $("age").insertAdjacentHTML("beforeend",`<option value="
 Object.entries(DIFF).forEach(([k,d])=>$("diff").insertAdjacentHTML("beforeend",`<option value="${k}">${d.label}（グループ人気${d.pop}）</option>`));
 $("diff").value="normal";
 
-$("start").onclick=()=>{
-  const age=+$("age").value;
+function initializeGame(age,diffKey){
   const g=GROUPS.find(g=>age>=g.from&&age<=g.to);
-  const diff=DIFF[$("diff").value];
+  const diff=DIFF[diffKey];
   S={
     age, startAge:age, height:randInt(1480,1720)/10, group:g, month:0,
     years:1,
@@ -377,11 +381,19 @@ $("start").onclick=()=>{
   };
   planYear();
   updateCenter(false);
-  $("setup").style.display="none";
-  $("game").style.display="block";
   renderCareerLogs();
   render();
+}
+
+$("start").onclick=()=>{
+  initializeGame(+$("age").value,$("diff").value);
+  $("setup").style.display="none";
+  $("game").inert=false;
+  $("spin").focus();
 };
+
+initializeGame(13,"normal");
+$("age").focus();
 
 function canConsult(){
   if(S.gradAge!==null) return false;
