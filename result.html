@@ -166,15 +166,21 @@
       const list=$("careerLogList");
       list.replaceChildren();
       try{
-        const logs=readCareerLogs().filter(log=>log.completedAt!==currentRecord.completedAt);
+        const allLogs=readCareerLogs();
+        const logs=allLogs
+          .map((log,index)=>({log,attempt:allLogs.length-index}))
+          .filter(({log})=>log.completedAt!==currentRecord.completedAt);
         $("careerLogStatus").textContent=logs.length
           ?`過去の完了キャリア：${logs.length}件`
           :"過去の完了キャリアはありません";
-        logs.forEach(log=>{
+        logs.forEach(({log,attempt})=>{
           const details=document.createElement("details");
           details.className="career-log-entry";
           const summary=document.createElement("summary");
-          summary.textContent=`${log.completedAt} ／ ${log.startAge}歳開始・${log.years}年在籍 ／ ${log.result}`;
+          const graduation=log.graduated&&Number.isInteger(log.gradAge)?`${log.gradAge}歳卒業`:"途中終了";
+          const rank=log.rank||"なし";
+          const centerSingles=Number.isFinite(log.centerSingles)?`${log.centerSingles}回`:"—";
+          summary.textContent=`${attempt}回目・${log.startAge}歳加入・${log.years}年在籍・${graduation}・ランク${rank}・センター${centerSingles}`;
           details.appendChild(summary);
           details.appendChild(makeHistoryTable(log.annualHistory));
           list.appendChild(details);
