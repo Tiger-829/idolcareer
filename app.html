@@ -32,7 +32,8 @@ select{font-size:16px;padding:4px;margin:4px}
 #gpop.slot-number{padding:3px 8px}
 .slot-rolling{border-color:#ffd166;background:repeating-linear-gradient(180deg,#544520 0 5px,#302711 5px 10px);box-shadow:inset 0 1px 4px #fff5a8,0 0 12px #ffc85799;color:#fff1b8;text-shadow:0 0 8px #fc6;animation:slotRoll .12s infinite alternate}
 @keyframes slotRoll{from{transform:translateY(-2px);opacity:.65}to{transform:translateY(2px);opacity:1}}
-#consult{background:#151d38;border:1px solid #556;border-radius:10px;padding:12px;margin-top:10px}
+#consult{position:fixed;inset:0;z-index:20;align-items:center;justify-content:center;padding:20px;background:rgba(4,8,18,.78);backdrop-filter:blur(5px)}
+.consult-panel{width:min(100%,420px);box-sizing:border-box;background:#151d38;border:1px solid #556;border-radius:10px;padding:12px;box-shadow:0 16px 48px #000b}
 #result{background:#151d38;border:1px solid #556;border-radius:10px;padding:12px;margin-top:10px}
 #log{min-height:3em;color:#fc6}
 @media(prefers-reduced-motion:reduce){.slot-rolling{animation:none}}
@@ -70,10 +71,12 @@ select{font-size:16px;padding:4px;margin:4px}
     </div>
   </section>
   <p id="log"></p>
-  <div id="consult" style="display:none">
-    <p id="consultMsg"></p>
-    <button id="yes"></button>
-    <button id="no"></button>
+  <div id="consult" role="dialog" aria-modal="true" aria-labelledby="consultMsg" style="display:none">
+    <div class="consult-panel">
+      <p id="consultMsg"></p>
+      <button id="yes"></button>
+      <button id="no"></button>
+    </div>
   </div>
 </div>
 
@@ -94,7 +97,8 @@ const GROUPS=[
   {from:16,to:18,consult:[23,26]},
   {from:19,to:21,consult:[26,28]},
 ];
-// 最後の卒業相談（選択肢は「はい」のみ）
+// 最後の卒業相談（13〜15歳加入は25歳、それ以外は28歳。選択肢は「はい」のみ）
+const EARLY_FINAL_CONSULT_AGE=25;
 const FINAL_CONSULT_AGE=28;
 const FINAL_GRAD_OFFSET=2;   // 相談から2年後に卒業
 const DIFF={easy:{label:"easy",pop:30},normal:{label:"normal",pop:50},hard:{label:"hard",pop:75},expert:{label:"expert",pop:90}};
@@ -409,8 +413,9 @@ function ask(msg,yesLabel,noLabel,cb){
   $("yes").textContent=yesLabel;
   $("no").style.display=noLabel?"":"none";
   if(noLabel) $("no").textContent=noLabel;
-  $("consult").style.display="block";
+  $("consult").style.display="flex";
   $("spin").disabled=true;
+  $("yes").focus();
 }
 function answer(yes){
   const cb=S.choiceCb;
@@ -419,6 +424,7 @@ function answer(yes){
   $("spin").disabled=false;
   cb(yes);
   render();
+  if(!S.ended) $("spin").focus();
 }
 $("yes").onclick=()=>answer(true);
 $("no").onclick=()=>answer(false);
@@ -446,8 +452,10 @@ function yearStep(){
   }
 
   if(!S.yf.consult){
-    // 28歳：最後の卒業相談（はいのみ）。開始時の年齢は問わない
-    if(S.gradAge===null && S.age===FINAL_CONSULT_AGE){
+    const finalConsultAge=S.startAge>=13&&S.startAge<=15
+      ?EARLY_FINAL_CONSULT_AGE
+      :FINAL_CONSULT_AGE;
+    if(S.gradAge===null && S.age===finalConsultAge){
       S.yf.consult=true;
       ask(`${S.age}歳：最後の卒業相談です。（はいを選ぶと${S.age+FINAL_GRAD_OFFSET}歳で卒業）`,"はい",null,()=>{
         S.gradAge=S.age+FINAL_GRAD_OFFSET;
