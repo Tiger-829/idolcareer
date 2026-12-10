@@ -118,6 +118,8 @@ const GAIN_PROFILES=[
   {from:25,to:27,mean:2,sd:2.5},
   {from:28,to:30,mean:1,sd:4},
 ];
+// グループ人気は -5〜+3 の範囲で抽選し、平均は約+1
+const GROUP_GAIN_MIN=-5, GROUP_GAIN_MAX=3, GROUP_GAIN_MEAN=2.3, GROUP_GAIN_SD=2.5;
 // +5以上の増加は17〜20歳以外では5%の確率で採用
 const LARGE_GAIN_MIN=5, LARGE_GAIN_CHANCE=0.05;
 
@@ -198,6 +200,13 @@ function drawGain(){
     const r=Math.round(mean+sd*normalRandom());
     if(r<min || r>GAIN_MAX) continue;
     if(rareLargeGain && r>=LARGE_GAIN_MIN && Math.random()>=LARGE_GAIN_CHANCE) continue;
+    return r;
+  }
+}
+function drawGroupGain(){
+  while(true){
+    const r=Math.round(GROUP_GAIN_MEAN+GROUP_GAIN_SD*normalRandom());
+    if(r<GROUP_GAIN_MIN || r>GROUP_GAIN_MAX) continue;
     return r;
   }
 }
@@ -500,7 +509,7 @@ function roll(){
   });
   S.indiv.popularity=popularityFrom(S.indiv);
   gains.popularity=Math.round(S.indiv.popularity)-previousPopularity;
-  const gg=drawGain();
+  const gg=drawGroupGain();
   S.groupPop=clamp(S.groupPop+gg);
   gains.group=gg;
   return gains;
