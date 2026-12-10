@@ -316,6 +316,7 @@ function finishCareer(){
     height:S.height,
     diff:S.diff,
     years:S.years,
+    participatingWorks:S.participatingWorks,
     result:S.endMsg,
     graduated,
     gradAge:S.gradAge,
@@ -338,7 +339,9 @@ function finishCareer(){
   location.href=destination;
 }
 
+$("age").insertAdjacentHTML("beforeend",'<option value="random">ランダム（13〜21歳）</option>');
 for(let a=13;a<=21;a++) $("age").insertAdjacentHTML("beforeend",`<option value="${a}">${a}歳</option>`);
+$("age").value="random";
 Object.entries(DIFF).forEach(([k,d])=>$("diff").insertAdjacentHTML("beforeend",`<option value="${k}">${d.label}（グループ人気${d.pop}）</option>`));
 $("diff").value="normal";
 
@@ -353,8 +356,10 @@ function initializeGame(age,diffKey){
     yf:{scandal:false,consult:false},
     gradAge:null,
     releases:[], singleDone:0,
+    participatingWorks:0,
     captain:false, captainAsked:false,
     center:false,
+    consecutiveCenterWorks:0,
     centerSingles:0,    // センターとして迎えたCD発売の回数
     venue:null,          // 直近の年間会場
     diff:diff.label,
@@ -365,12 +370,13 @@ function initializeGame(age,diffKey){
     groupPop:diff.pop
   };
   planYear();
-  updateCenter(false);
   render();
 }
 
 $("start").onclick=()=>{
-  initializeGame(+$("age").value,$("diff").value);
+  const selectedAge=$("age").value;
+  const startAge=selectedAge==="random"?randInt(13,21):Number(selectedAge);
+  initializeGame(startAge,$("diff").value);
   $("setup").style.display="none";
   $("game").inert=false;
   $("spin").focus();
@@ -446,6 +452,10 @@ function yearStep(){
     S.captainAsked=true;
     ask("キャプテン就任を打診されました。就任しますか？","就任する","辞退する",yes=>{
       S.captain=yes;
+      if(yes){
+        S.center=false;
+        S.consecutiveCenterWorks=0;
+      }
       S.msg=yes?"キャプテンに就任しました":"キャプテンを辞退しました";
     });
     return true;
@@ -500,6 +510,7 @@ function singleRoulette(){
   S.indiv.vocal=clamp(S.indiv.vocal+r.vocal);
   S.indiv.popularity=popularityFrom(S.indiv);
   S.singleDone++;
+  S.participatingWorks++;
   return {
     name:r.name,
     pop:Math.round(S.indiv.popularity)-previousPopularity,
@@ -561,14 +572,21 @@ function recordYear(){
   });
 }
 
-// センター判定：人気・ダンス・歌唱の平均がグループ人気より高い
-function updateCenter(announce=true){
-  const avg=(S.indiv.popularity+S.indiv.dance+S.indiv.vocal)/3;
-  const now=avg>S.groupPop;
-  if(announce && now!==S.center){
+function factorial(n){
+  let value=1;
+  for(let i=2;i<=n;i++) value*=i;
+  return value;
+}
+
+// 作品ごとに個人人気を判定し、連続数の階乗分をグループ人気に加える
+function updateCenter(){
+  const consecutive=S.center?S.consecutiveCenterWorks+1:1;
+  const now=!S.captain && S.indiv.popularity>S.groupPop+factorial(consecutive);
+  if(now!==S.center){
     S.msg=[S.msg,now?"センターに選ばれました":"センターから外れました"].filter(Boolean).join(" / ");
   }
   S.center=now;
+  S.consecutiveCenterWorks=now?consecutive:0;
 }
 
 // 次のシングル発売月まで進め、発売時にスロットとルーレットを回す

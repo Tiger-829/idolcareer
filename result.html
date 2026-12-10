@@ -44,6 +44,7 @@
       <div class="summary">
         <div><span>開始年齢</span><b id="startAge"></b></div>
         <div><span>在籍年数</span><b id="years"></b></div>
+        <div><span>参加作品数</span><b id="participatingWorks"></b></div>
         <div><span>身長</span><b id="height"></b></div>
         <div><span>最終ランク</span><b id="rank"></b></div>
         <div><span>卒業催事の会場</span><b id="venue"></b></div>
@@ -190,6 +191,7 @@
       $("outcome").textContent=record.result;
       $("startAge").textContent=Number.isFinite(record.startAge)?`${record.startAge}歳`:"—";
       $("years").textContent=Number.isFinite(record.years)?`${record.years}年`:"—";
+      $("participatingWorks").textContent=Number.isFinite(record.participatingWorks)?`${record.participatingWorks}作品`:"—";
       $("height").textContent=Number.isFinite(record.height)?`${record.height.toFixed(1)}cm`:"—";
       $("rank").textContent=record.rank||"なし";
       $("venue").textContent=record.venue||"なし";
