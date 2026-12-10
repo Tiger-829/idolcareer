@@ -20,6 +20,8 @@
     table{border-collapse:collapse;min-width:760px;margin:8px 0}
     th,td{border-bottom:1px solid #334;padding:6px;text-align:right;font-variant-numeric:tabular-nums}
     th:first-child,td:first-child{text-align:left}
+    .career-log-entry{background:#0b1020;border:1px solid #334;border-radius:8px;padding:8px;margin:8px 0}
+    .career-log-entry summary{cursor:pointer}
     .ability-grade{display:inline-flex;align-items:center;justify-content:center;min-width:1.6em;margin-left:5px;padding:1px 5px;border:1px solid currentColor;border-radius:4px;font-size:.78em;font-weight:700;line-height:1.2}
     .grade-g{color:#c1c7d0;background:#363d49}
     .grade-f{color:#7edcff;background:#18384b}
@@ -58,6 +60,11 @@
       <button id="share">Xで共有</button>
       <a class="button" href="index.html">もう一度遊ぶ</a>
     </section>
+    <section id="careerLogs" class="card">
+      <h2>過去の完了キャリアログ</h2>
+      <p id="careerLogStatus"></p>
+      <div id="careerLogList"></div>
+    </section>
     <p><a href="index.html">ゲームに戻る</a></p>
   </main>
   <script>
@@ -65,6 +72,7 @@
     const RESULT_KEY="idolcareer.currentResult";
     const GRADE_BANDS=[["G",19],["F",39],["E",49],["D",59],["C",69],["B",79],["A",89],["S",100]];
     const HISTORY_KEYS=["age","height","popularity","dance","vocal","mental","stamina","crisis","groupPop","total"];
+    const HISTORY_HEADERS=["年齢","身長","人気","ダンス","歌唱","メンタル","体力","危機管理","グループ人気","総合偏差値"];
 
     const $=id=>document.getElementById(id);
 
@@ -78,13 +86,27 @@
         Array.isArray(value.annualHistory) && value.annualHistory.every(isSnapshot);
     }
 
+    function readCareerLogs(){
+      const raw=localStorage.getItem(CAREER_LOG_KEY);
+      if(raw===null) return [];
+      const logs=JSON.parse(raw);
+      if(!Array.isArray(logs) || logs.some(log=>
+        !log || typeof log!=="object" || typeof log.completedAt!=="string" ||
+        !Number.isInteger(log.startAge) || !Number.isInteger(log.years) ||
+        typeof log.result!=="string" || !Array.isArray(log.annualHistory) ||
+        log.annualHistory.some(snapshot=>!isSnapshot(snapshot))
+      )){
+        throw new Error("保存済みキャリアログの形式が不正です");
+      }
+      return logs;
+    }
+
     function readResult(){
       const queryData=new URLSearchParams(location.search).get("data");
       if(queryData) return JSON.parse(queryData);
       const temporary=sessionStorage.getItem(RESULT_KEY);
       if(temporary) return JSON.parse(temporary);
-      const logs=JSON.parse(localStorage.getItem(CAREER_LOG_KEY)||"[]");
-      return Array.isArray(logs)?logs[0]??null:null;
+      return readCareerLogs()[0]??null;
     }
 
     function gradeFor(value){
@@ -100,7 +122,7 @@
       cell.appendChild(badge);
     }
 
-    function renderHistory(snapshots){
+    function renderHistory(snapshots,tbody=$("history")){
       snapshots.forEach(snapshot=>{
         const row=document.createElement("tr");
         const values=[
@@ -115,8 +137,51 @@
           if(score) appendGrade(cell,value);
           row.appendChild(cell);
         });
-        $("history").appendChild(row);
+        tbody.appendChild(row);
       });
+    }
+
+    function makeHistoryTable(snapshots){
+      const wrapper=document.createElement("div");
+      wrapper.className="table-scroll";
+      const table=document.createElement("table");
+      const head=document.createElement("thead");
+      const headerRow=document.createElement("tr");
+      HISTORY_HEADERS.forEach(label=>{
+        const cell=document.createElement("th");
+        cell.textContent=label;
+        headerRow.appendChild(cell);
+      });
+      head.appendChild(headerRow);
+      table.appendChild(head);
+      const body=document.createElement("tbody");
+      renderHistory(snapshots,body);
+      table.appendChild(body);
+      wrapper.appendChild(table);
+      return wrapper;
+    }
+
+    function renderCareerLogs(currentRecord){
+      const list=$("careerLogList");
+      list.replaceChildren();
+      try{
+        const logs=readCareerLogs().filter(log=>log.completedAt!==currentRecord.completedAt);
+        $("careerLogStatus").textContent=logs.length
+          ?`過去の完了キャリア：${logs.length}件`
+          :"過去の完了キャリアはありません";
+        logs.forEach(log=>{
+          const details=document.createElement("details");
+          details.className="career-log-entry";
+          const summary=document.createElement("summary");
+          summary.textContent=`${log.completedAt} ／ ${log.startAge}歳開始・${log.years}年在籍 ／ ${log.result}`;
+          details.appendChild(summary);
+          details.appendChild(makeHistoryTable(log.annualHistory));
+          list.appendChild(details);
+        });
+      }catch(error){
+        console.error("キャリアログを読み込めませんでした",error);
+        $("careerLogStatus").textContent="キャリアログを読み込めませんでした。ブラウザーの保存領域を確認してください。";
+      }
     }
 
     function renderResult(record){
@@ -133,6 +198,7 @@
         ?"キャリアログを保存できませんでした。結果はこのページに表示しています。"
         :"キャリアログに保存しました。";
       renderHistory(record.annualHistory);
+      renderCareerLogs(record);
       $("share").onclick=()=>{
         const head=record.graduated?`${record.gradAge}歳で卒業`:"途中終了";
         const text=`【アイドルキャリア】ランク：${record.rank||"なし"}\n${head}／${record.years}年在籍・シングルセンターを${record.centerSingles}回務めた\n#アイドルキャリア\nhttps://tiger-829.github.io/idolcareer/`;

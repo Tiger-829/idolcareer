@@ -18,8 +18,6 @@ select{font-size:16px;padding:4px;margin:4px}
 #gdev{font-size:12px;color:#aaa}
 .table-scroll{overflow-x:auto}
 .history-table{min-width:760px}
-.career-log-entry{background:#151d38;border:1px solid #334;border-radius:8px;padding:8px;margin:8px 0}
-.career-log-entry summary{cursor:pointer}
 .ability-grade{display:inline-flex;align-items:center;justify-content:center;min-width:1.6em;margin-left:5px;padding:1px 5px;border:1px solid currentColor;border-radius:4px;font-size:.78em;font-weight:700;line-height:1.2}
 .grade-g{color:#c1c7d0;background:#363d49}
 .grade-f{color:#7edcff;background:#18384b}
@@ -61,6 +59,7 @@ select{font-size:16px;padding:4px;margin:4px}
     <div class="score-block total-score"><span>総合偏差値</span><b id="total"></b></div>
   </div>
   <table><tbody id="stats"></tbody></table>
+  <button id="spin">1シングル進める</button>
   <section>
     <h3>年ごとの能力推移</h3>
     <div class="table-scroll">
@@ -70,19 +69,12 @@ select{font-size:16px;padding:4px;margin:4px}
       </table>
     </div>
   </section>
-  <section>
-    <h3>完了キャリアログ</h3>
-    <p id="careerLogStatus"></p>
-    <div id="careerLogList"></div>
-  </section>
+  <p id="log"></p>
   <div id="consult" style="display:none">
     <p id="consultMsg"></p>
     <button id="yes"></button>
     <button id="no"></button>
   </div>
-
-  <button id="spin">1シングル進める</button>
-  <p id="log"></p>
 </div>
 
 <script>
@@ -226,7 +218,6 @@ function totalDev(){
 
 let S;
 const $=id=>document.getElementById(id);
-const HISTORY_HEADERS=["年齢","身長","人気","ダンス","歌唱","メンタル","体力","危機管理","グループ人気","総合偏差値"];
 const GRADE_BANDS=[["G",19],["F",39],["E",49],["D",59],["C",69],["B",79],["A",89],["S",100]];
 
 function abilityGrade(value){
@@ -267,27 +258,6 @@ function appendSnapshotRow(tbody,snapshot){
   tbody.appendChild(row);
 }
 
-function makeHistoryTable(snapshots){
-  const wrapper=document.createElement("div");
-  wrapper.className="table-scroll";
-  const table=document.createElement("table");
-  table.className="history-table";
-  const head=document.createElement("thead");
-  const headerRow=document.createElement("tr");
-  HISTORY_HEADERS.forEach(label=>{
-    const cell=document.createElement("th");
-    cell.textContent=label;
-    headerRow.appendChild(cell);
-  });
-  head.appendChild(headerRow);
-  table.appendChild(head);
-  const body=document.createElement("tbody");
-  snapshots.forEach(snapshot=>appendSnapshotRow(body,snapshot));
-  table.appendChild(body);
-  wrapper.appendChild(table);
-  return wrapper;
-}
-
 function isSnapshot(value){
   return value!==null && typeof value==="object" &&
     ["age","height","popularity","dance","vocal","mental","stamina","crisis","groupPop","total"]
@@ -307,29 +277,6 @@ function readCareerLogs(){
     throw new Error("保存済みキャリアログの形式が不正です");
   }
   return logs;
-}
-
-function renderCareerLogs(){
-  const list=$("careerLogList");
-  list.replaceChildren();
-  let logs;
-  try{
-    logs=readCareerLogs();
-  }catch(error){
-    console.error("キャリアログを読み込めませんでした",error);
-    $("careerLogStatus").textContent="キャリアログを読み込めませんでした。ブラウザーの保存領域を確認してください。";
-    return;
-  }
-  $("careerLogStatus").textContent=logs.length?`保存済み：${logs.length}件`:"完了したキャリアはありません";
-  logs.forEach(log=>{
-    const details=document.createElement("details");
-    details.className="career-log-entry";
-    const summary=document.createElement("summary");
-    summary.textContent=`${log.completedAt} ／ ${log.startAge}歳開始・${log.years}年在籍 ／ ${log.result}`;
-    details.appendChild(summary);
-    details.appendChild(makeHistoryTable(log.annualHistory));
-    list.appendChild(details);
-  });
 }
 
 function saveCareerLog(record){
@@ -405,7 +352,6 @@ function initializeGame(age,diffKey){
   };
   planYear();
   updateCenter(false);
-  renderCareerLogs();
   render();
 }
 
