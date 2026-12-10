@@ -345,17 +345,14 @@ function updateCenter(announce=true){
   S.center=now;
 }
 
-// 1ヶ月進める。CD発売月のみスロットとシングルルーレットを回す
+// 次のシングル発売月まで進め、発売時にスロットとルーレットを回す
 function advance(){
-  const next=S.month+1;
-  let gains=null, single=null;
-  if(S.releases.includes(next)){
-    gains=roll();
-    single=singleRoulette();
-  }
+  const next=S.releases.find(month=>month>S.month);
+  const gains=roll();
+  const single=singleRoulette();
   S.month=next;
   updateCenter();
-  if(single && S.center) S.centerSingles++;   // CD発売月にセンターなら加算
+  if(S.center) S.centerSingles++;   // CD発売時にセンターなら加算
   if(S.month===12){
     S.msg=[S.msg,yearLive()].filter(Boolean).join(" / ");
     S.month=0;
@@ -368,8 +365,8 @@ function advance(){
 }
 
 function render(gains=null,single=null){
-  const next=S.month+1;
-  const isRelease=S.releases.includes(next);
+  const nextRelease=S.releases.find(month=>month>S.month);
+  const monthsToRelease=nextRelease-S.month;
   const relTxt=`今年のCD発売${S.releases.length}回`;
   const venueTxt=S.venue?`前年会場：${S.venue.name}（${S.venue.grade}）`:"";
   $("status").textContent=
@@ -403,7 +400,7 @@ function render(gains=null,single=null){
     $("result").style.display="block";
   }
 
-  $("spin").textContent=isRelease?"CD発売（スロットを回す）":"1ヶ月進める";
+  $("spin").textContent=`次のシングル発売へ（${monthsToRelease}ヶ月進む）`;
   $("spin").disabled=S.ended||!!S.choiceCb;
 }
 
