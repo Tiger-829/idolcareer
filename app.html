@@ -390,7 +390,7 @@ function checkGraduation(){
 }
 
 function scandal(){
-  const p=0.3*(1-S.indiv.crisis/100);
+  const p=0.15*(1-S.indiv.crisis/100);
   if(Math.random()>=p) return "今年はスキャンダルなし";
   const pop=S.indiv.popularity;
   if(pop<=50){
